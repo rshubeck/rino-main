@@ -1,0 +1,12 @@
+Lead Created Date,First Name,Last Name,Phone,Type of Case,Status,Source
+2026-03-02 10:00:05,Ana,Sample,(570) 555-0101,Estate Planning,1) NEW LEAD,Website
+2026-03-12 09:00:00,Ana,Sample,(570) 555-0101,Estate Planning,5) HIRED-CaseOpened,Website
+2026-03-03 11:00:04,Ben,Sample,(570) 555-0102,Family Law,4) LOST-Price,Google Ads
+2026-03-04 09:30:06,Cora,Sample,(570) 555-0103,Estate Planning,3) Scheduled Appointment,Google LSA
+2026-03-05 13:00:03,Dan,Sample,(570) 555-0104,Workers Comp,2) UNQ-No Money,Google LSA
+2026-03-06 14:00:07,Eve,Sample,(570) 555-0105,Family Law,5) HIRED-Signed,Landing: utm_medium=local
+2026-03-07 08:05:00,Finn,Sample,(570) 555-0199,Bankruptcy,3) Awaiting Docs,Website
+2026-03-31 23:30:05,Hal,Sample,(570) 555-0109,Criminal,5) HIRED-CONSULT ONLY,DirectMail-Sample
+2026-03-15 12:00:00,Ivy,Sample,(570) 555-0110,Family Law,5) HIRED-CaseOpened,Google Ads
+2026-03-16 12:00:00,Jon,Sample,(570) 555-0111,Family Law,5) HIRED-CaseOpened,Referral from Past Client
+2026-03-17 12:00:00,Kim,Sample,(570) 555-0112,,6) NOT A VALID LEAD,Direct

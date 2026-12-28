@@ -1,0 +1,11 @@
+# Real exports and results contain client names and phone numbers. Never commit them.
+input/
+output/
+*.xlsx
+*.xls
+*.csv
+!samples/*.csv
+
+__pycache__/
+.pytest_cache/
+.venv/

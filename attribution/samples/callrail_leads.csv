@@ -1,0 +1,12 @@
+Name,Number,Lead Created Time,Lead Created Source,Lead Created Campaign,Lead Created Landing Page,CRM
+Ana Sample,+15705550101,2026-03-02 15:00:00,Google Ads,Estate,,1) NEW LEAD
+Ben Sample,570-555-0102,2026-03-03 16:00:00,Google Ads,GGads-Local-Palmerton,,4) LOST-Price
+Cora Sample,(570) 555-0103,2026-03-04 14:30:00,Google Ads,GGads-LSA-Bethlehem,,5) HIRED-Signed
+Dan Sample,15705550104,2026-03-05 18:00:00,Google Local Services Ads,LSA-WC-Palmerton,,2) UNQ-No Money
+Eve Sample,5705550105,2026-03-06 19:00:00,Landing: utm_medium=local,Local-Palmerton,,NOT FOUND IN CRM
+Finn Sample,,2026-03-07 13:00:00,Google Organic,,https://example.com/contact,NOT FOUND IN CRM
+Pittston Pa,5705550107,2026-03-08 17:00:00,Direct,,,NOT FOUND IN CRM
+Gia Sample,5705550108,2026-03-09 15:00:00,Facebook Ads,,https://example.com/careers/,NOT FOUND IN CRM
+Ana Sample,+15705550101,2026-03-10 15:00:00,Direct,,,1) NEW LEAD
+Hal Sample,5705550109,2026-04-01 03:30:00,DirectMail-Sample,,,5) HIRED-CONSULT ONLY
+Ben Sample,570-555-0102,2026-03-03 16:00:00,Google Ads,GGads-Local-Palmerton,,4) LOST-Price
