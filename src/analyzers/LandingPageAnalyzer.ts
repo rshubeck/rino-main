@@ -1,12 +1,16 @@
 import { GoogleAdsClient } from '../clients/GoogleAdsClient';
-import { PageSpeedClient } from '../clients/PageSpeedClient';
+import { PageSpeedClient, PageSpeedInsight } from '../clients/PageSpeedClient';
 import { ContentAnalyzer } from './ContentAnalyzer';
 import { QualityScoreCalculator } from './QualityScoreCalculator';
 import {
-  LandingPageAnalysis,
   AnalyzerOptions,
+  ComparisonResult,
+  ContentAnalysis,
+  LandingPageAnalysis,
   PageMetrics,
+  QualityScoreData,
   Recommendation,
+  SCORE_NOTICE,
 } from '../types';
 import { Config } from '../config';
 
@@ -35,41 +39,30 @@ export class LandingPageAnalyzer {
    * Perform a comprehensive analysis of a landing page
    */
   async analyze(options: AnalyzerOptions): Promise<LandingPageAnalysis> {
-    const { url, strategy = 'mobile', checkGoogleAds = false } = options;
+    const { url, strategy = 'mobile', checkGoogleAds = false, keywords = [] } = options;
 
-    console.log(`Analyzing ${url}...`);
-
-    // Run analyses in parallel where possible
-    const [pageSpeedResult, contentMetrics] = await Promise.all([
-      this.pageSpeedClient.analyze(url, strategy),
-      this.contentAnalyzer.analyze(url),
+    // The mobile score always comes from a mobile run, so a desktop analysis needs both.
+    const [mobileResult, desktopResult, content] = await Promise.all([
+      this.pageSpeedClient.analyze(url, 'mobile'),
+      strategy === 'desktop' ? this.pageSpeedClient.analyze(url, 'desktop') : undefined,
+      this.contentAnalyzer.analyze(url, keywords),
     ]);
-
-    // Extract metrics from PageSpeed results
-    const vitals = this.pageSpeedClient.extractCoreWebVitals(pageSpeedResult);
-    const pageSpeedRecommendations = this.pageSpeedClient.extractRecommendations(pageSpeedResult);
+    const mainResult = desktopResult ?? mobileResult;
 
     // Build page metrics
     const pageMetrics: PageMetrics = {
-      loadTime: vitals.tti,
-      firstContentfulPaint: vitals.fcp,
-      largestContentfulPaint: vitals.lcp,
-      timeToInteractive: vitals.tti,
-      cumulativeLayoutShift: vitals.cls,
-      totalBlockingTime: vitals.tbt,
-      speedIndex: vitals.speedIndex,
-      mobileScore: pageSpeedResult.lighthouseResult.categories.performance.score * 100,
-      desktopScore: 0, // Will be filled if desktop analysis is run
-      pageSize: 0,
-      requestCount: 0,
-      hasHttps: url.startsWith('https'),
-      hasMobileViewport: pageSpeedResult.lighthouseResult.audits.viewport?.score === 1,
-      contentQuality: contentMetrics,
+      ...this.pageSpeedClient.extractLabMetrics(mainResult),
+      ...this.pageSpeedClient.extractPageWeight(mainResult),
+      mobileScore: this.pageSpeedClient.extractPerformanceScore(mobileResult),
+      desktopScore: desktopResult ? this.pageSpeedClient.extractPerformanceScore(desktopResult) : null,
+      accessibilityScore: this.pageSpeedClient.extractAccessibilityScore(mainResult),
+      hasHttps: (this.pageSpeedClient.extractFinalUrl(mainResult) ?? url).startsWith('https:'),
+      contentQuality: content.metrics,
     };
 
     // Calculate individual scores
     const performanceScore = this.scoreCalculator.calculatePerformanceScore(pageMetrics);
-    const contentScore = this.scoreCalculator.calculateContentScore(contentMetrics);
+    const contentScore = this.scoreCalculator.calculateContentScore(content.metrics);
     const technicalScore = this.scoreCalculator.calculateTechnicalScore(pageMetrics);
     const mobileScore = pageMetrics.mobileScore;
 
@@ -84,23 +77,33 @@ export class LandingPageAnalyzer {
     // Generate recommendations
     const recommendations = this.generateRecommendations(
       pageMetrics,
-      contentMetrics,
-      pageSpeedRecommendations
+      content,
+      this.pageSpeedClient.extractInsights(mainResult)
     );
 
-    // Get Google Ads quality score if available
-    let googleAdsQualityScore;
-    if (checkGoogleAds && this.googleAdsClient) {
-      try {
-        googleAdsQualityScore = await this.googleAdsClient.getQualityScoreForUrl(url) || undefined;
-      } catch (error) {
-        console.warn('Could not fetch Google Ads quality score:', error);
+    // Get Google's own Quality Score data if asked for
+    const warnings: string[] = [];
+    let googleAdsQualityScore: QualityScoreData | undefined;
+    if (checkGoogleAds) {
+      if (!this.googleAdsClient) {
+        warnings.push('Google Ads data was skipped because the Google Ads credentials are not set.');
+      } else {
+        try {
+          googleAdsQualityScore = (await this.googleAdsClient.getQualityScoreForUrl(url)) ?? undefined;
+          if (!googleAdsQualityScore) {
+            warnings.push('No active keywords in this Google Ads account lead to this page.');
+          }
+        } catch (error) {
+          warnings.push(error instanceof Error ? error.message : String(error));
+        }
       }
     }
 
-    const analysis: LandingPageAnalysis = {
+    return {
       url,
       timestamp: new Date(),
+      strategy,
+      scoreNotice: SCORE_NOTICE,
       overallScore,
       performanceScore,
       contentScore,
@@ -108,10 +111,10 @@ export class LandingPageAnalyzer {
       mobileScore,
       recommendations,
       metrics: pageMetrics,
+      keywordUsage: content.keywordUsage,
       googleAdsQualityScore,
+      warnings,
     };
-
-    return analysis;
   }
 
   /**
@@ -119,40 +122,46 @@ export class LandingPageAnalyzer {
    */
   private generateRecommendations(
     pageMetrics: PageMetrics,
-    contentMetrics: ContentMetrics,
-    pageSpeedRecommendations: any[]
+    content: ContentAnalysis,
+    insights: PageSpeedInsight[]
   ): Recommendation[] {
+    const contentMetrics = content.metrics;
+    const {
+      largestContentfulPaint: lcp,
+      cumulativeLayoutShift: cls,
+      totalBlockingTime: tbt,
+    } = pageMetrics;
     const recommendations: Recommendation[] = [];
 
     // Performance recommendations
-    if (pageMetrics.largestContentfulPaint > 2500) {
+    if (lcp !== null && lcp > 2500) {
       recommendations.push({
         category: 'performance',
         severity: 'critical',
         title: 'Slow Largest Contentful Paint (LCP)',
-        description: `Your LCP is ${(pageMetrics.largestContentfulPaint / 1000).toFixed(2)}s, which is above the recommended 2.5s threshold.`,
+        description: `Your LCP is ${(lcp / 1000).toFixed(2)}s, which is above the recommended 2.5s threshold.`,
         impact: 9,
-        howToFix: 'Optimize your largest image or text block. Use lazy loading, compress images, and consider using a CDN.',
+        howToFix: 'Optimize your largest image or text block. Compress it, load it early (do not lazy-load it), and consider using a CDN.',
       });
     }
 
-    if (pageMetrics.cumulativeLayoutShift > 0.1) {
+    if (cls !== null && cls > 0.1) {
       recommendations.push({
         category: 'performance',
         severity: 'high',
         title: 'High Cumulative Layout Shift (CLS)',
-        description: `Your CLS score is ${pageMetrics.cumulativeLayoutShift.toFixed(3)}, which may cause poor user experience.`,
+        description: `Your CLS score is ${cls.toFixed(3)}, which may cause poor user experience.`,
         impact: 8,
         howToFix: 'Set explicit dimensions for images and ads. Avoid inserting content above existing content.',
       });
     }
 
-    if (pageMetrics.totalBlockingTime > 300) {
+    if (tbt !== null && tbt > 200) {
       recommendations.push({
         category: 'performance',
         severity: 'high',
         title: 'High Total Blocking Time (TBT)',
-        description: `Your TBT is ${pageMetrics.totalBlockingTime.toFixed(0)}ms, which delays interactivity.`,
+        description: `Your TBT is ${tbt.toFixed(0)}ms, above the recommended 200ms, which delays interactivity.`,
         impact: 7,
         howToFix: 'Minimize JavaScript execution time. Split long tasks, remove unused JavaScript, and defer non-critical scripts.',
       });
@@ -197,7 +206,7 @@ export class LandingPageAnalyzer {
         category: 'content',
         severity: 'high',
         title: 'Thin Content',
-        description: `Your page has only ${contentMetrics.wordCount} words. Google prefers substantial, valuable content.`,
+        description: `Your page has only ${contentMetrics.wordCount} words, which may not answer what visitors searched for.`,
         impact: 8,
         howToFix: 'Add more valuable content that addresses user intent. Aim for at least 300-500 words of quality content.',
       });
@@ -214,12 +223,12 @@ export class LandingPageAnalyzer {
       });
     }
 
-    if (contentMetrics.ctaCount > 3) {
+    if (contentMetrics.ctaCount > 5) {
       recommendations.push({
         category: 'ads',
         severity: 'medium',
         title: 'Too Many CTAs',
-        description: `Found ${contentMetrics.ctaCount} CTAs. This may confuse users and reduce conversion.`,
+        description: `Found ${contentMetrics.ctaCount} different CTAs. This may confuse users and reduce conversion.`,
         impact: 6,
         howToFix: 'Focus on 1-2 primary CTAs. Remove or de-emphasize secondary actions.',
       });
@@ -249,7 +258,7 @@ export class LandingPageAnalyzer {
       });
     }
 
-    if (!pageMetrics.hasMobileViewport) {
+    if (!contentMetrics.hasMobileViewport) {
       recommendations.push({
         category: 'mobile',
         severity: 'critical',
@@ -271,6 +280,32 @@ export class LandingPageAnalyzer {
       });
     }
 
+    // Keywords the user asked about
+    for (const { keyword, count } of content.keywordUsage) {
+      if (count === 0) {
+        recommendations.push({
+          category: 'ads',
+          severity: 'high',
+          title: `Keyword Not on Page: "${keyword}"`,
+          description: `"${keyword}" does not appear in the page text.`,
+          impact: 8,
+          howToFix: 'If you bid on this keyword, use it naturally in the H1 and body text, or send its ads to a better matching page.',
+        });
+      }
+    }
+
+    // Lighthouse insights the page fails
+    for (const insight of insights) {
+      recommendations.push({
+        category: 'performance',
+        severity: 'low',
+        title: insight.title,
+        description: insight.displayValue || 'Flagged by Lighthouse.',
+        impact: 4,
+        howToFix: insight.description,
+      });
+    }
+
     // Sort by impact (highest first)
     recommendations.sort((a, b) => b.impact - a.impact);
 
@@ -280,7 +315,7 @@ export class LandingPageAnalyzer {
   /**
    * Compare your landing page with a competitor
    */
-  async compareWithCompetitor(yourUrl: string, competitorUrl: string) {
+  async compareWithCompetitor(yourUrl: string, competitorUrl: string): Promise<ComparisonResult> {
     const [yourAnalysis, competitorAnalysis] = await Promise.all([
       this.analyze({ url: yourUrl }),
       this.analyze({ url: competitorUrl }),

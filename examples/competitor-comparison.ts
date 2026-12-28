@@ -19,7 +19,7 @@ async function main() {
   // Analyze all pages
   const yourAnalysis = await analyzer.analyze({ url: yourUrl });
 
-  console.log(`Your Score: ${yourAnalysis.overallScore}/100\n`);
+  console.log(`Your Estimated Score: ${yourAnalysis.overallScore}/100\n`);
   console.log('Competitor Analysis:\n');
 
   const competitorResults = [];
@@ -64,7 +64,7 @@ async function main() {
   // Summary
   const avgCompetitorScore = competitorResults.reduce((sum, r) => sum + r.score, 0) / competitorResults.length;
   console.log('=== Summary ===\n');
-  console.log(`Your Score: ${yourAnalysis.overallScore}/100`);
+  console.log(`Your Estimated Score: ${yourAnalysis.overallScore}/100`);
   console.log(`Avg Competitor Score: ${avgCompetitorScore.toFixed(1)}/100`);
   console.log(`Your Position: ${yourAnalysis.overallScore > avgCompetitorScore ? 'Above Average 🎉' : 'Below Average ⚠️'}`);
 

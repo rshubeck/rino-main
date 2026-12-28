@@ -1,5 +1,7 @@
 # Usage Examples
 
+Scores from 0 to 100 in these examples are this tool's own estimate, not Google's Quality Score.
+
 ## Basic Analysis
 
 ### Analyze Your Landing Page
@@ -11,7 +13,7 @@ galp analyze https://example.com/landing-page
 This will:
 - Fetch PageSpeed Insights data
 - Analyze content structure
-- Calculate quality scores
+- Calculate estimated scores
 - Generate actionable recommendations
 
 ### Save Report for Later
@@ -27,17 +29,15 @@ The JSON report includes all metrics and can be used for:
 
 ## Advanced Analysis
 
-### Include Google Ads Quality Score
+### Include Google's Quality Score
 
 ```bash
 galp analyze https://example.com/landing-page --google-ads
 ```
 
 Requires Google Ads API configuration. This adds:
-- Historical quality score (1-10)
-- Expected CTR rating
-- Landing Page Experience rating
-- Campaign performance metrics
+- Google's own Quality Score (1-10) for the keywords that lead to the page
+- Expected CTR, ad relevance and landing page experience ratings
 
 ### Analyze Desktop Version
 
@@ -45,7 +45,7 @@ Requires Google Ads API configuration. This adds:
 galp analyze https://example.com/landing-page --desktop
 ```
 
-By default, the tool analyzes mobile version (as Google prioritizes mobile-first indexing).
+By default, the tool analyzes the mobile version. The Mobile Speed score always comes from a mobile test.
 
 ### Track Specific Keywords
 
@@ -53,7 +53,7 @@ By default, the tool analyzes mobile version (as Google prioritizes mobile-first
 galp analyze https://example.com/landing-page --keywords "buy shoes,nike,running shoes"
 ```
 
-This will analyze how often your keywords appear on the page.
+This shows how often each keyword appears on the page, and whether it is in the title or H1.
 
 ## Competitor Analysis
 
@@ -83,7 +83,7 @@ galp compare https://your-site.com https://competitor.com --output comparison.js
 galp list-pages
 ```
 
-Shows all landing pages currently being used in your active Google Ads campaigns.
+Shows the landing pages in your active Google Ads campaigns, including Performance Max.
 
 ### Get Quality Score for Specific Page
 
@@ -93,8 +93,8 @@ galp quality-score https://example.com/landing-page
 
 Retrieves:
 - Quality Score components
-- 30-day performance metrics
-- Historical quality score trends
+- 30-day ad performance
+- Quality Score for the most recent days
 
 ## Programmatic Usage
 
@@ -307,16 +307,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
+    - uses: actions/checkout@v4
+      with:
+        repository: rshubeck/rino-main
 
     - name: Setup Node.js
-      uses: actions/setup-node@v2
+      uses: actions/setup-node@v4
       with:
-        node-version: '16'
+        node-version: '22'
 
-    - name: Install dependencies
+    - name: Install and build
       run: |
-        npm install -g google-ads-landing-page-optimizer
+        npm ci
+        npm run build
+        npm link
 
     - name: Analyze landing page
       env:
@@ -328,7 +332,7 @@ jobs:
       run: |
         SCORE=$(jq '.overallScore' report.json)
         if [ $SCORE -lt 75 ]; then
-          echo "Quality score too low: $SCORE/100"
+          echo "Estimated score too low: $SCORE/100"
           exit 1
         fi
 ```

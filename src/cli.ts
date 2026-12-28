@@ -14,16 +14,15 @@ const program = new Command();
 
 program
   .name('galp')
-  .description('Google Ads Landing Page Quality Score Optimizer - Like Surfer SEO for Google Ads')
+  .description('Google Ads landing page analyzer. Its 0-100 score is an estimate, not Google\'s Quality Score')
   .version('1.0.0');
 
 program
   .command('analyze')
-  .description('Analyze a landing page for Google Ads quality score')
+  .description('Analyze a landing page and estimate how ready it is for Google Ads')
   .argument('<url>', 'URL of the landing page to analyze')
-  .option('-m, --mobile', 'Analyze mobile version (default)', true)
-  .option('-d, --desktop', 'Analyze desktop version')
-  .option('-g, --google-ads', 'Include Google Ads API quality score data')
+  .option('-d, --desktop', 'Analyze desktop version (default is mobile)')
+  .option('-g, --google-ads', "Include Google's own Quality Score data from Google Ads")
   .option('-o, --output <file>', 'Save report to JSON file')
   .option('-k, --keywords <keywords>', 'Comma-separated list of keywords to analyze')
   .action(async (url, options) => {
@@ -135,7 +134,7 @@ program
 
 program
   .command('quality-score')
-  .description('Get Google Ads quality score for a landing page')
+  .description('Get Google\'s own Quality Score for the keywords that lead to a landing page')
   .argument('<url>', 'Landing page URL')
   .action(async (url) => {
     const spinner = ora('Fetching quality score data...').start();
@@ -161,27 +160,15 @@ program
       console.log('');
 
       if (qualityScore) {
-        console.log(chalk.bold.underline('Quality Score Components:'));
-        console.log('');
-        if (qualityScore.qualityScore) {
-          console.log(chalk.bold('Quality Score: ') + chalk.yellow(`${qualityScore.qualityScore}/10`));
-        }
-        if (qualityScore.expectedCTR) {
-          console.log(chalk.bold('Expected CTR: ') + qualityScore.expectedCTR);
-        }
-        if (qualityScore.landingPageExperience) {
-          console.log(chalk.bold('Landing Page Experience: ') + qualityScore.landingPageExperience);
-        }
-        console.log('');
+        new ReportGenerator().printGoogleQualityScore(qualityScore);
 
-        if (qualityScore.historicalData && qualityScore.historicalData.length > 0) {
-          console.log(chalk.bold.underline('Recent Performance:'));
+        if (qualityScore.historicalData.length > 0) {
+          console.log(chalk.bold.underline('Most Recent Days:'));
           console.log('');
-          const recent = qualityScore.historicalData.slice(0, 5);
-          recent.forEach(data => {
+          qualityScore.historicalData.slice(0, 5).forEach(data => {
             console.log(
               chalk.gray(`${data.date}: `) +
-              `QS: ${data.qualityScore}/10, ` +
+              `QS: ${data.qualityScore ? `${data.qualityScore}/10` : 'n/a'}, ` +
               `Clicks: ${data.clicks}, ` +
               `CTR: ${(data.ctr * 100).toFixed(2)}%`
             );
@@ -189,24 +176,21 @@ program
           console.log('');
         }
       } else {
-        console.log(chalk.yellow('No quality score data found for this URL.'));
-        console.log(chalk.gray('This may mean the URL is not being used in any active campaigns,'));
-        console.log(chalk.gray('or insufficient data has been collected.'));
+        console.log(chalk.yellow('No active keywords in this Google Ads account lead to this URL.'));
         console.log('');
       }
 
-      if (metrics) {
-        console.log(chalk.bold.underline('Campaign Performance (Last 30 Days):'));
-        console.log('');
-        console.log(chalk.bold('Clicks: ') + metrics.clicks.toLocaleString());
-        console.log(chalk.bold('Impressions: ') + metrics.impressions.toLocaleString());
-        console.log(chalk.bold('CTR: ') + `${metrics.ctr.toFixed(2)}%`);
-        console.log(chalk.bold('Avg CPC: ') + `$${metrics.avgCpc.toFixed(2)}`);
-        console.log(chalk.bold('Conversions: ') + metrics.conversions.toFixed(1));
-        console.log(chalk.bold('Conversion Rate: ') + `${metrics.conversionRate.toFixed(2)}%`);
-        console.log(chalk.bold('Total Cost: ') + `$${metrics.cost.toFixed(2)}`);
-        console.log('');
-      }
+      const money = (amount: number) => `${amount.toFixed(2)} ${metrics.currencyCode}`;
+      console.log(chalk.bold.underline('Ad Performance (Last 30 Days, without Performance Max):'));
+      console.log('');
+      console.log(chalk.bold('Clicks: ') + metrics.clicks.toLocaleString());
+      console.log(chalk.bold('Impressions: ') + metrics.impressions.toLocaleString());
+      console.log(chalk.bold('CTR: ') + `${metrics.ctr.toFixed(2)}%`);
+      console.log(chalk.bold('Avg CPC: ') + money(metrics.avgCpc));
+      console.log(chalk.bold('Conversions: ') + metrics.conversions.toFixed(1));
+      console.log(chalk.bold('Conversion Rate: ') + `${metrics.conversionRate.toFixed(2)}%`);
+      console.log(chalk.bold('Total Cost: ') + money(metrics.cost));
+      console.log('');
 
       console.log('='.repeat(80) + '\n');
     } catch (error) {
@@ -229,9 +213,11 @@ program
 
     console.log(chalk.bold('2. Google Ads API (Optional - for quality score data)'));
     console.log('   Follow these steps:');
-    console.log('   a. Get a developer token: https://developers.google.com/google-ads/api/docs/get-started/dev-token');
+    console.log('   a. Enable the Google Ads API in a Google Cloud project and apply for Explorer access');
+    console.log('      https://developers.google.com/google-ads/api/docs/api-policy/access-levels');
     console.log('   b. Create OAuth2 credentials: https://developers.google.com/google-ads/api/docs/oauth/overview');
     console.log('   c. Generate a refresh token');
+    console.log('   No developer token is needed. Google retired them in September 2026.');
     console.log('');
 
     console.log(chalk.bold('3. Create a .env file'));
@@ -245,8 +231,7 @@ program
       console.log(chalk.gray(fs.readFileSync(envPath, 'utf-8')));
     }
 
-    console.log(chalk.yellow('\nNote: Google Ads API access requires approval and can take several days.'));
-    console.log(chalk.yellow('The tool will work without it, but won\'t show historical quality scores.\n'));
+    console.log(chalk.yellow('\nThe tool works without Google Ads access, but then it cannot show Google\'s Quality Score.\n'));
   });
 
 // Handle unknown commands

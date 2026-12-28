@@ -24,12 +24,12 @@ async function main() {
 
     // Access specific metrics
     console.log('\n=== Custom Analysis ===\n');
-    console.log(`Overall Score: ${analysis.overallScore}/100`);
-    console.log(`Quality Rating: ${getQualityRating(analysis.overallScore)}`);
-    console.log(`\nCore Web Vitals:`);
-    console.log(`  LCP: ${(analysis.metrics.largestContentfulPaint / 1000).toFixed(2)}s`);
-    console.log(`  CLS: ${analysis.metrics.cumulativeLayoutShift.toFixed(3)}`);
-    console.log(`  TBT: ${analysis.metrics.totalBlockingTime.toFixed(0)}ms`);
+    console.log(`Estimated Score: ${analysis.overallScore}/100`);
+    console.log(`Rating: ${getQualityRating(analysis.overallScore)}`);
+    console.log(`\nPage Speed:`);
+    console.log(`  LCP: ${((analysis.metrics.largestContentfulPaint ?? 0) / 1000).toFixed(2)}s`);
+    console.log(`  CLS: ${analysis.metrics.cumulativeLayoutShift?.toFixed(3) ?? 'n/a'}`);
+    console.log(`  TBT: ${analysis.metrics.totalBlockingTime?.toFixed(0) ?? 'n/a'}ms`);
 
     console.log(`\nContent Quality:`);
     console.log(`  Word Count: ${analysis.metrics.contentQuality.wordCount}`);
@@ -47,11 +47,7 @@ async function main() {
       console.log(`   ${rec.howToFix}\n`);
     });
 
-    // Export to JSON
-    const jsonReport = reportGenerator.generateJSONReport(analysis);
-    // You can save this to a file if needed
-    // fs.writeFileSync('report.json', jsonReport);
-
+    // To export JSON: fs.writeFileSync('report.json', reportGenerator.generateJSONReport(analysis))
   } catch (error) {
     console.error('Error during analysis:', error);
     process.exit(1);

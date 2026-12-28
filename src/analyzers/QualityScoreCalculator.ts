@@ -1,8 +1,12 @@
 import { PageMetrics, ContentMetrics } from '../types';
 
+/**
+ * Scores a landing page from 0 to 100. The weights and penalties are this tool's
+ * own choices. Google does not publish a formula, and this is not its Quality Score.
+ */
 export class QualityScoreCalculator {
   /**
-   * Calculate performance score (0-100) based on Core Web Vitals and other metrics
+   * Calculate performance score (0-100) from Lighthouse lab metrics
    */
   calculatePerformanceScore(metrics: PageMetrics): number {
     const weights = {
@@ -20,14 +24,26 @@ export class QualityScoreCalculator {
     const tbtScore = this.scoreTBT(metrics.totalBlockingTime);
     const ttiScore = this.scoreTTI(metrics.timeToInteractive);
 
-    const score =
-      lcpScore * weights.lcp +
-      fcpScore * weights.fcp +
-      clsScore * weights.cls +
-      tbtScore * weights.tbt +
-      ttiScore * weights.tti;
+    // Leave out metrics Lighthouse did not report, and share their weight among the rest
+    const parts: [number | null, number][] = [
+      [lcpScore, weights.lcp],
+      [fcpScore, weights.fcp],
+      [clsScore, weights.cls],
+      [tbtScore, weights.tbt],
+      [ttiScore, weights.tti],
+    ];
+    let total = 0;
+    let usedWeight = 0;
+    for (const [score, weight] of parts) {
+      if (score === null) continue;
+      total += score * weight;
+      usedWeight += weight;
+    }
+    if (usedWeight === 0) {
+      throw new Error('PageSpeed returned no performance metrics for this page.');
+    }
 
-    return Math.round(score);
+    return Math.round(total / usedWeight);
   }
 
   /**
@@ -59,8 +75,6 @@ export class QualityScoreCalculator {
     // Call-to-action (critical for landing pages)
     if (!metrics.hasCTA) {
       penalties.noCTA = 25;
-    } else if (metrics.ctaCount === 0) {
-      penalties.weakCTA = 15;
     } else if (metrics.ctaCount > 5) {
       penalties.tooManyCTAs = 10;
     }
@@ -105,7 +119,7 @@ export class QualityScoreCalculator {
     }
 
     // Mobile viewport
-    if (!metrics.hasMobileViewport) {
+    if (!metrics.contentQuality.hasMobileViewport) {
       score -= 20;
     }
 
@@ -130,12 +144,12 @@ export class QualityScoreCalculator {
     technicalScore: number;
     mobileScore: number;
   }): number {
-    // Weights based on Google Ads quality score factors
+    // This tool's own weighting, not Google's
     const weights = {
-      performance: 0.25,  // Landing page experience includes speed
-      content: 0.35,      // Most important: relevance and quality
-      technical: 0.20,    // Technical factors affect user experience
-      mobile: 0.20,       // Mobile-friendliness is critical
+      performance: 0.25,
+      content: 0.35,
+      technical: 0.20,
+      mobile: 0.20,
     };
 
     const score =
@@ -148,7 +162,7 @@ export class QualityScoreCalculator {
   }
 
   /**
-   * Map overall score to a quality rating similar to Google Ads
+   * Map overall score to a plain-language rating
    */
   getQualityRating(score: number): string {
     if (score >= 90) return 'Excellent';
@@ -158,40 +172,32 @@ export class QualityScoreCalculator {
     return 'Poor';
   }
 
-  // Individual metric scoring methods (based on Google's recommended thresholds)
+  // Each metric scores 100 at Google's "good" limit, 0 at its "poor" limit, and scales between
 
-  private scoreLCP(lcp: number): number {
-    // Good: < 2500ms, Needs improvement: 2500-4000ms, Poor: > 4000ms
-    if (lcp <= 2500) return 100;
-    if (lcp >= 4000) return 0;
-    return 100 - ((lcp - 2500) / 1500) * 100;
+  private scoreLCP(lcp: number | null): number | null {
+    return this.scale(lcp, 2500, 4000);
   }
 
-  private scoreFCP(fcp: number): number {
-    // Good: < 1800ms, Needs improvement: 1800-3000ms, Poor: > 3000ms
-    if (fcp <= 1800) return 100;
-    if (fcp >= 3000) return 0;
-    return 100 - ((fcp - 1800) / 1200) * 100;
+  private scoreFCP(fcp: number | null): number | null {
+    return this.scale(fcp, 1800, 3000);
   }
 
-  private scoreCLS(cls: number): number {
-    // Good: < 0.1, Needs improvement: 0.1-0.25, Poor: > 0.25
-    if (cls <= 0.1) return 100;
-    if (cls >= 0.25) return 0;
-    return 100 - ((cls - 0.1) / 0.15) * 100;
+  private scoreCLS(cls: number | null): number | null {
+    return this.scale(cls, 0.1, 0.25);
   }
 
-  private scoreTBT(tbt: number): number {
-    // Good: < 300ms, Needs improvement: 300-600ms, Poor: > 600ms
-    if (tbt <= 300) return 100;
-    if (tbt >= 600) return 0;
-    return 100 - ((tbt - 300) / 300) * 100;
+  private scoreTBT(tbt: number | null): number | null {
+    return this.scale(tbt, 200, 600);
   }
 
-  private scoreTTI(tti: number): number {
-    // Good: < 3800ms, Needs improvement: 3800-7300ms, Poor: > 7300ms
-    if (tti <= 3800) return 100;
-    if (tti >= 7300) return 0;
-    return 100 - ((tti - 3800) / 3500) * 100;
+  private scoreTTI(tti: number | null): number | null {
+    return this.scale(tti, 3800, 7300);
+  }
+
+  private scale(value: number | null, good: number, poor: number): number | null {
+    if (value === null) return null;
+    if (value <= good) return 100;
+    if (value >= poor) return 0;
+    return 100 - ((value - good) / (poor - good)) * 100;
   }
 }
